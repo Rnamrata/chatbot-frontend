@@ -1,0 +1,42 @@
+# Lens and llm-chatbot in containers (built for Kiri, works with any Docker engine).
+# Ollama and code-review-backend keep running on the Mac; the containers reach them
+# through host.docker.internal. llm-chatbot uses the same data as a local run, so don't
+# run the local Flask at the same time.
+#
+#   docker --context kiri compose up --build -d      start (first build takes several minutes)
+#   docker --context kiri compose logs -f llm-chatbot
+#   docker --context kiri compose down               stop
+name: lens
+
+services:
+  llm-chatbot:
+    build: ../llm-chatbot
+    ports:
+      - "5001:5001"
+    env_file:
+      - path: ../llm-chatbot/.env
+        required: false
+    environment:
+      # These win over .env, whose addresses point at the container itself
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      OLLAMA_HOST: http://host.docker.internal:11434
+      REVIEW_SERVICE_URL: http://host.docker.internal:4000
+      FLASK_HOST: 0.0.0.0
+      CORS_ORIGINS: http://localhost:4200
+    volumes:
+      - ../llm-chatbot/chroma_db:/app/chroma_db
+      - ../llm-chatbot/data:/app/data
+      - ../llm-chatbot/uploads:/app/uploads
+      - whisper-models:/root/.cache/whisper   # downloaded once, kept between runs
+    restart: unless-stopped
+
+  lens:
+    build: .
+    ports:
+      - "4200:80"
+    depends_on:
+      - llm-chatbot
+    restart: unless-stopped
+
+volumes:
+  whisper-models:

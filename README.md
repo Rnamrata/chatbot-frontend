@@ -92,6 +92,22 @@ Open http://localhost:4200. The sidebar footer shows "All connected" when all th
 
 Lens must run on port 4200: llm-chatbot only accepts requests from `http://localhost:4200` (its `CORS_ORIGINS` setting). The Flask address is set in `src/app/core/api.ts`.
 
+### In containers (Kiri or Docker)
+
+`compose.yaml` runs Lens (nginx, built from this repo) and llm-chatbot (built from `../llm-chatbot`) in containers, on the same ports. Ollama and code-review-backend keep running on the Mac; the containers reach them through `host.docker.internal`. llm-chatbot reads its `.env` and uses its own `chroma_db/`, `data/` and `uploads/`, so it sees the same sources and chats as a local run. Stop the local Flask and Lens first: they use the same ports and the same data.
+
+With [Kiri](https://github.com/libracoder/kiri) (open the Kiri app once to create its `kiri` context):
+
+```bash
+docker --context kiri compose up --build -d
+```
+
+```bash
+docker --context kiri compose down
+```
+
+Leave out `--context kiri` to use Docker Desktop. The first build takes a few minutes. YouTube transcription runs on the container's CPU, so it is slower than in a local run.
+
 ## Scripts
 
 | Command | What it does |
