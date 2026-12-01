@@ -167,6 +167,17 @@ Accessibility:
 
 ## Known limitations
 
+### What to expect from the answers
+
+Answers and reviews come from small models running on your computer. They are useful, but check anything that matters. The [llm-chatbot](https://github.com/Rnamrata/llm-chatbot#-limitations) and [code-review-backend](https://github.com/Rnamrata/code-review-backend#limitations) READMEs say more.
+
+- **Documents:** an answer uses the passages that match best, so a detail elsewhere in a long source can be missed. "Summarize this" gives an overview of the main topics. Answers can mix up sources or credit something to the wrong party, and video transcripts can misspell names.
+- **Code review:** linter findings are reliable. Findings marked **AI · check it** can be wrong or on a nearby line, their severity is rough, and some logic bugs are missed.
+- **Ask Lens** explains the findings it is given, so it tends to agree with a wrong one. The source link under an answer is sometimes missing.
+- **Speed** depends on your machine: answers take seconds, a review with the AI reviewer up to about a minute, longer right after Ollama loads a model.
+
+### Other limitations
+
 Some of these come from what llm-chatbot returns today, others from Lens keeping some state only in the browser tab:
 
 - **Citations** are numbered source chips under each answer. The design puts them inside the text, but answers carry no citation markers.
