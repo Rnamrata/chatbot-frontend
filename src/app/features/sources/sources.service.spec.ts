@@ -5,7 +5,7 @@ import { addedLabel, badgeLabel, checkFile, findLink, typeLabel } from './source
 import { LibrarySource } from './sources.models';
 import { SourcesService } from './sources.service';
 
-const API = 'http://localhost:5001';
+const API = '/api';
 
 const notes: LibrarySource = {
   id: 'abc123',

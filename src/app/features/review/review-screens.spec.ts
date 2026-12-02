@@ -8,7 +8,7 @@ import { Review } from './review.models';
 import { ReviewPage } from './review-page';
 import { ReviewStart } from './review-start';
 
-const API = 'http://localhost:5001';
+const API = '/api';
 
 const REVIEW: Review = {
   review_id: 'r1',

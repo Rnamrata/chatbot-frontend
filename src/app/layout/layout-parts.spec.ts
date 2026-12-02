@@ -33,7 +33,7 @@ describe('ConnectionStatus', () => {
     const rows = [...el.querySelectorAll('.row')].map((r) =>
       [...r.querySelectorAll('span')].map((s) => s.textContent?.trim()).filter(Boolean).join(' '),
     );
-    expect(rows).toEqual(['Chat server :5001', 'Ollama offline', 'Review service offline']);
+    expect(rows).toEqual(['Chat server running', 'Ollama offline', 'Review service offline']);
     expect(el.querySelector('[aria-live]')?.textContent).toBe('Offline: Ollama, Review service');
   });
 });
@@ -95,7 +95,7 @@ describe('StatusService', () => {
     expect(status.checking()).toBe(true);
 
     await vi.advanceTimersByTimeAsync(0);
-    http.expectOne('http://localhost:5001/health').flush({
+    http.expectOne('/api/health').flush({
       status: 'healthy',
       llm_model: 'llama3.2',
       ollama: 'unreachable: connection refused',
@@ -113,7 +113,7 @@ describe('StatusService', () => {
     const http = TestBed.inject(HttpTestingController);
 
     await vi.advanceTimersByTimeAsync(0);
-    http.expectOne('http://localhost:5001/health').error(new ProgressEvent('error'), { status: 0 });
+    http.expectOne('/api/health').error(new ProgressEvent('error'), { status: 0 });
 
     expect(status.health()).toMatchObject({ chatServer: 'down', ollama: 'unknown', reviewService: 'unknown' });
   });

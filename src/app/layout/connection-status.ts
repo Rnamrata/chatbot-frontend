@@ -1,6 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { API_BASE_URL } from '../core/api';
 import { ServiceState, StatusService } from '../core/status.service';
 import { Icon } from '../shared/icon';
 
@@ -19,16 +18,15 @@ interface Row {
 })
 export class ConnectionStatus {
   protected readonly status = inject(StatusService);
-  private readonly serverPort = ':' + new URL(inject(API_BASE_URL)).port;
 
   protected readonly collapsed = computed(() => this.status.allUp() || this.status.checking());
 
   protected readonly rows = computed<Row[]>(() => {
     const h = this.status.health();
     return [
-      { name: 'Chat server', state: h.chatServer, detail: label(h.chatServer, this.serverPort) },
+      { name: 'Chat server', state: h.chatServer, detail: label(h.chatServer, 'running') },
       { name: 'Ollama', state: h.ollama, detail: label(h.ollama, h.model ?? 'running') },
-      { name: 'Review service', state: h.reviewService, detail: label(h.reviewService, ':4000') },
+      { name: 'Review service', state: h.reviewService, detail: label(h.reviewService, 'running') },
     ];
   });
 

@@ -36,4 +36,9 @@ js="$(curl -fsS "$BASE/" | grep -o 'main-[A-Za-z0-9]*\.js' | head -1)"
 curl -fsSI "$BASE/$js" | grep -qi 'cache-control: public' || fail "$js is not served with long-term caching"
 echo "  scripts are served with caching"
 
+# /api/ goes to llm-chatbot, which isn't running here: nginx answers 502, not the app's page
+api="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/health")"
+[ "$api" = "502" ] || [ "$api" = "504" ] || fail "/api/ is not passed on to llm-chatbot (got HTTP $api)"
+echo "  /api/ is passed on to llm-chatbot"
+
 echo "OK: the image works."

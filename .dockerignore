@@ -4,3 +4,4 @@ dist
 .angular
 coverage
 .DS_Store
+backups
