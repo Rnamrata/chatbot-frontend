@@ -99,14 +99,20 @@ Lens must run on port 4200: llm-chatbot only accepts requests from `http://local
 With [Kiri](https://github.com/libracoder/kiri) (open the Kiri app once to create its `kiri` context):
 
 ```bash
-docker --context kiri compose up --build -d
+docker --context kiri compose pull
 ```
+
+```bash
+docker --context kiri compose up -d
+```
+
+`pull` gets the images CI published (`ghcr.io/rnamrata/chatbot-frontend` and `ghcr.io/rnamrata/llm-chatbot`; the `edge` tag is the latest `master`). To build them from your own copies instead, use `up --build -d`.
 
 ```bash
 docker --context kiri compose down
 ```
 
-Leave out `--context kiri` to use Docker Desktop. The first build takes a few minutes. YouTube transcription runs on the container's CPU, so it is slower than in a local run.
+Leave out `--context kiri` to use Docker Desktop. A first local build takes a few minutes. YouTube transcription runs on the container's CPU, so it is slower than in a local run.
 
 ## Scripts
 
@@ -140,7 +146,7 @@ It makes the same calls Lens makes, in order: health, add a text file to Sources
 
 ## Continuous integration
 
-GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every pull request into `master` and every push to `master`. On Node 24 it runs `npm ci`, `npm run build` and the tests once. Run the same checks locally before opening a pull request:
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every pull request into `master` and every push to `master`. On Node 24 it runs `npm ci`, `npm run build` and the tests once. It also builds the Docker image and smoke-tests it (`scripts/docker-smoke-test.sh`); after a merge into `master` it publishes the image for amd64 and arm64 as `ghcr.io/rnamrata/chatbot-frontend:edge`, and a version tag such as `v0.1.0` also publishes `0.1.0`, `0.1` and `latest`. Run the same checks locally before opening a pull request:
 
 ```bash
 npm ci && npm run build && npx ng test --watch=false
