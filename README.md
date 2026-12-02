@@ -97,23 +97,46 @@ Lens calls llm-chatbot at `/api` on its own address (`src/app/core/api.ts`). `np
 `compose.yaml` runs all three projects in containers, with Lens as the single front door: http://localhost:4200 serves the app, and its nginx passes `/api/...` on to llm-chatbot. llm-chatbot and code-review-backend publish no ports; they are reached only through Lens, or by name inside Docker's network. Each service has a health check, and Lens starts once llm-chatbot answers.
 
 - **Ollama** stays outside, for the GPU: on the Mac by default. Set `OLLAMA_URL` to use another one, for example `OLLAMA_URL=http://192.168.1.20:11434 docker compose up -d`.
-- **Data:** llm-chatbot reads its `.env` and uses its own `chroma_db/`, `data/` and `uploads/` in `../llm-chatbot`, so it sees the same sources and chats as a local run. Stop the local Flask, Lens and review service first.
+- **Data:** llm-chatbot reads its `.env` and uses its own `chroma_db/`, `data/` and `uploads/` in `../llm-chatbot`, so it sees the same sources and chats as a local run.
 
-With [Kiri](https://github.com/libracoder/kiri) (open the Kiri app once to create its `kiri` context):
+#### Quick start with Kiri
 
-```bash
-docker --context kiri compose pull
-```
+[Kiri](https://github.com/libracoder/kiri) is a lightweight Docker runtime for the Mac; the usual `docker compose` commands work with it.
 
-```bash
-docker --context kiri compose up -d
-```
+1. **Install Kiri**, then open the Kiri app once. It creates the `kiri` Docker context the commands below use.
 
-`pull` gets the images CI published (`ghcr.io/rnamrata/chatbot-frontend`, `ghcr.io/rnamrata/llm-chatbot` and `ghcr.io/rnamrata/code-review-backend`; the `edge` tag is the latest `master`). To build them from your own copies instead, use `up --build -d`. `docker --context kiri compose ps` shows each service's health.
+   ```bash
+   brew install --cask libracoder/kiri/kiri
+   ```
+
+2. **Open the Ollama app** and check it has the models (`ollama list`): the chat model named by `LLM_MODEL` in llm-chatbot's `.env`, `qwen2.5-coder:7b` for reviews and `nomic-embed-text` for search. `ollama pull <name>` adds a missing one.
+3. **Have llm-chatbot next to this folder** (`../llm-chatbot`) with its `.env`: the containers use its settings and its data.
+4. **Stop any local runs** (`npm start`, the Flask server on 5001, the review service on 4000), so two copies don't work on the same data.
+5. **Get the latest images and start:**
+
+   ```bash
+   docker --context kiri compose pull
+   ```
+
+   ```bash
+   docker --context kiri compose up -d
+   ```
+
+6. **Wait until all three are healthy** (about half a minute), then open http://localhost:4200.
+
+   ```bash
+   docker --context kiri compose ps
+   ```
+
+To stop everything:
 
 ```bash
 docker --context kiri compose down
 ```
+
+The containers restart on their own whenever Kiri is running, until you stop them with `down`. Kiri and Ollama both need to be open while you use Lens this way.
+
+`pull` gets the images CI published (`ghcr.io/rnamrata/chatbot-frontend`, `ghcr.io/rnamrata/llm-chatbot` and `ghcr.io/rnamrata/code-review-backend`; the `edge` tag is the latest `master`). To update, run `pull` and `up -d` again. To build the images from your own copies instead, use `up --build -d`.
 
 Leave out `--context kiri` to use Docker Desktop. A first local build takes a few minutes. YouTube transcription runs on the container's CPU, so it is slower than in a local run.
 
