@@ -5,7 +5,7 @@ import { buildRows, tokenize } from './code-view';
 import { Review } from './review.models';
 import { ReviewService } from './review.service';
 
-const API = 'http://localhost:5001';
+const API = '/api';
 
 const review: Review = {
   review_id: 'r1',

@@ -1,45 +1,95 @@
-# Lens and llm-chatbot in containers (built for Kiri, works with any Docker engine).
-# Ollama and code-review-backend keep running on the Mac; the containers reach them
-# through host.docker.internal. llm-chatbot uses the same data as a local run, so don't
-# run the local Flask at the same time.
+# Lens, llm-chatbot and code-review-backend, with Lens as the single front door:
+# http://localhost:4200 serves the app, and /api/... reaches llm-chatbot through Lens's nginx.
+# llm-chatbot and code-review-backend publish no ports; they're reached only through Lens, or
+# from inside this network by their service names.
+#
+# Ollama runs outside, for the GPU: on the Mac by default. Set OLLAMA_URL to use another one
+# (for example on a Linux server: OLLAMA_URL=http://host.docker.internal:11434 with Ollama
+# listening on 0.0.0.0, or the address of another machine).
+#
+# llm-chatbot uses the same data as a local run (../llm-chatbot/chroma_db, data, uploads), so
+# don't run the local Flask at the same time. scripts/backup.sh saves that data.
 #
 #   docker --context kiri compose pull               get the images CI published (no build needed)
 #   docker --context kiri compose up -d              start
-#   docker --context kiri compose up --build -d      or build them here instead (first build takes several minutes)
+#   docker --context kiri compose up --build -d      or build them here instead
+#   docker --context kiri compose ps                 each service's state and health
 #   docker --context kiri compose logs -f llm-chatbot
 #   docker --context kiri compose down               stop
 name: lens
 
-services:
-  llm-chatbot:
-    image: ghcr.io/rnamrata/llm-chatbot:edge
-    build: ../llm-chatbot
-    ports:
-      - "5001:5001"
-    env_file:
-      - path: ../llm-chatbot/.env
-        required: false
-    environment:
-      # These win over .env, whose addresses point at the container itself
-      OLLAMA_BASE_URL: http://host.docker.internal:11434
-      OLLAMA_HOST: http://host.docker.internal:11434
-      REVIEW_SERVICE_URL: http://host.docker.internal:4000
-      FLASK_HOST: 0.0.0.0
-      CORS_ORIGINS: http://localhost:4200
-    volumes:
-      - ../llm-chatbot/chroma_db:/app/chroma_db
-      - ../llm-chatbot/data:/app/data
-      - ../llm-chatbot/uploads:/app/uploads
-      - whisper-models:/root/.cache/whisper   # downloaded once, kept between runs
-    restart: unless-stopped
+x-ollama-host: &ollama-host
+  # host.docker.internal is built into Docker Desktop and Kiri; on Linux this line provides it
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
 
+services:
   lens:
     image: ghcr.io/rnamrata/chatbot-frontend:edge
     build: .
     ports:
       - "4200:80"
     depends_on:
-      - llm-chatbot
+      llm-chatbot:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  llm-chatbot:
+    image: ghcr.io/rnamrata/llm-chatbot:edge
+    build: ../llm-chatbot
+    <<: *ollama-host
+    env_file:
+      - path: ../llm-chatbot/.env
+        required: false
+    environment:
+      # These win over .env, whose addresses point at the container itself
+      OLLAMA_BASE_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_HOST: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      REVIEW_SERVICE_URL: http://code-review-backend:4000   # by its name, inside this network
+      FLASK_HOST: 0.0.0.0
+    volumes:
+      - ../llm-chatbot/chroma_db:/app/chroma_db
+      - ../llm-chatbot/data:/app/data
+      - ../llm-chatbot/uploads:/app/uploads
+      - whisper-models:/root/.cache/whisper   # downloaded once, kept between runs
+    depends_on:
+      # Started, not ready: the review service reports "not ready" while Ollama is down, and
+      # document chats shouldn't wait for that
+      code-review-backend:
+        condition: service_started
+    healthcheck:
+      # /health answers whether or not Ollama and the review service are up
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health', timeout=10)"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
+  # Same settings as code-review-backend's own compose file. Its image has its own health check
+  # (GET /ready: Ruff, PMD and Ollama).
+  code-review-backend:
+    image: ghcr.io/rnamrata/code-review-backend:edge
+    build: ../code-review-backend
+    <<: *ollama-host
+    init: true
+    environment:
+      NODE_ENV: production
+      LLM_ENABLED: "true"
+      OLLAMA_BASE_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      LLM_MODEL: qwen2.5-coder:7b
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    # A review can take up to 90 s, and the service waits for running reviews before it stops
+    stop_grace_period: 110s
     restart: unless-stopped
 
 volumes:

@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChatService, toSources } from './chat.service';
 
-const API = 'http://localhost:5001';
+const API = '/api';
 
 describe('ChatService', () => {
   let chat: ChatService;

@@ -1,7 +1,12 @@
 import { InjectionToken } from '@angular/core';
 
-/** The Flask server (llm-chatbot). The UI never calls the review service on :4000 directly. */
+/**
+ * Where Lens reaches llm-chatbot: the same address as Lens itself, under /api. In containers,
+ * Lens's nginx passes /api/... on to llm-chatbot; with `npm start`, the dev server does
+ * (proxy.conf.json). So Lens works from any machine's address, and the browser never calls
+ * another origin. The UI never calls the review service directly.
+ */
 export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL', {
   providedIn: 'root',
-  factory: () => 'http://localhost:5001',
+  factory: () => '/api',
 });

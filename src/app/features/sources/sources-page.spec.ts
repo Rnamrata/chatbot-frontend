@@ -6,7 +6,7 @@ import { byText, typeInto } from '../../testing/test-helpers';
 import { LibrarySource } from './sources.models';
 import { SourcesPage } from './sources-page';
 
-const API = 'http://localhost:5001';
+const API = '/api';
 
 const SOURCES: LibrarySource[] = [
   { id: 'pe', name: 'Prompt_Engineering.pdf', type: 'file_upload', source: 'Prompt_Engineering.pdf', chunks: 638, status: 'ready', added_at: '2026-11-22T23:48:00+00:00' },

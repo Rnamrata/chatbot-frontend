@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { byText, fakeStatus, typeInto } from '../../testing/test-helpers';
 import { ChatPage } from './chat-page';
 
-const API = 'http://localhost:5001';
+const API = '/api';
 
 describe('ChatPage', () => {
   let http: HttpTestingController;

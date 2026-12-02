@@ -6,7 +6,7 @@ import { byText, fakeStatus, typeInto } from '../../testing/test-helpers';
 import { SessionSummary } from './history.models';
 import { HistoryPage } from './history-page';
 
-const API = 'http://localhost:5001';
+const API = '/api';
 
 function session(over: Partial<SessionSummary>): SessionSummary {
   const now = new Date().toISOString();

@@ -90,11 +90,14 @@ Start the services in this order, each in its own terminal.
 
 Open http://localhost:4200. The sidebar footer shows "All connected" when all three services are up, or a Connections card naming the one that is down.
 
-Lens must run on port 4200: llm-chatbot only accepts requests from `http://localhost:4200` (its `CORS_ORIGINS` setting). The Flask address is set in `src/app/core/api.ts`.
+Lens calls llm-chatbot at `/api` on its own address (`src/app/core/api.ts`). `npm start` passes `/api/...` on to `http://localhost:5001` (`proxy.conf.json`), so the browser only ever talks to Lens, and llm-chatbot's `CORS_ORIGINS` setting doesn't come into it.
 
 ### In containers (Kiri or Docker)
 
-`compose.yaml` runs Lens (nginx, built from this repo) and llm-chatbot (built from `../llm-chatbot`) in containers, on the same ports. Ollama and code-review-backend keep running on the Mac; the containers reach them through `host.docker.internal`. llm-chatbot reads its `.env` and uses its own `chroma_db/`, `data/` and `uploads/`, so it sees the same sources and chats as a local run. Stop the local Flask and Lens first: they use the same ports and the same data.
+`compose.yaml` runs all three projects in containers, with Lens as the single front door: http://localhost:4200 serves the app, and its nginx passes `/api/...` on to llm-chatbot. llm-chatbot and code-review-backend publish no ports; they are reached only through Lens, or by name inside Docker's network. Each service has a health check, and Lens starts once llm-chatbot answers.
+
+- **Ollama** stays outside, for the GPU: on the Mac by default. Set `OLLAMA_URL` to use another one, for example `OLLAMA_URL=http://192.168.1.20:11434 docker compose up -d`.
+- **Data:** llm-chatbot reads its `.env` and uses its own `chroma_db/`, `data/` and `uploads/` in `../llm-chatbot`, so it sees the same sources and chats as a local run. Stop the local Flask, Lens and review service first.
 
 With [Kiri](https://github.com/libracoder/kiri) (open the Kiri app once to create its `kiri` context):
 
@@ -106,13 +109,19 @@ docker --context kiri compose pull
 docker --context kiri compose up -d
 ```
 
-`pull` gets the images CI published (`ghcr.io/rnamrata/chatbot-frontend` and `ghcr.io/rnamrata/llm-chatbot`; the `edge` tag is the latest `master`). To build them from your own copies instead, use `up --build -d`.
+`pull` gets the images CI published (`ghcr.io/rnamrata/chatbot-frontend`, `ghcr.io/rnamrata/llm-chatbot` and `ghcr.io/rnamrata/code-review-backend`; the `edge` tag is the latest `master`). To build them from your own copies instead, use `up --build -d`. `docker --context kiri compose ps` shows each service's health.
 
 ```bash
 docker --context kiri compose down
 ```
 
 Leave out `--context kiri` to use Docker Desktop. A first local build takes a few minutes. YouTube transcription runs on the container's CPU, so it is slower than in a local run.
+
+**Backups.** `scripts/backup.sh` saves llm-chatbot's `chroma_db/` and `data/` (sources, chats and overviews) to `backups/lens-<date>.tar.gz`; `--with-uploads` adds the original files. It pauses llm-chatbot for the second or two the copy takes, after which its health check may show "unhealthy" until the next check (up to 30 s). To restore, stop everything, move the old folders aside and unpack the archive into `../llm-chatbot`.
+
+```bash
+DOCKER_CONTEXT=kiri bash scripts/backup.sh
+```
 
 ## Scripts
 

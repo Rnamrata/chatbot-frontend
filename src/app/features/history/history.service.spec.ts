@@ -7,7 +7,7 @@ import { Health, StatusService } from '../../core/status.service';
 import { SessionSummary, ago, groupItems, matches, rowTime, toItem } from './history.models';
 import { HistoryService } from './history.service';
 
-const API = 'http://localhost:5001';
+const API = '/api';
 const NOW = new Date(2026, 10, 21, 21, 30); // Sat 21 Nov 2026, 9:30 PM
 
 function summary(over: Partial<SessionSummary> = {}): SessionSummary {
