@@ -73,6 +73,29 @@ jobs:
       - name: Smoke test the image
         run: bash scripts/docker-smoke-test.sh lens:ci
 
+  # The optional monitoring profile: its files are valid, and plain `up` still starts only the app.
+  monitoring:
+    name: monitoring config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Check the Prometheus config
+        run: docker run --rm -v "$PWD/monitoring:/m:ro" --entrypoint promtool prom/prometheus:v3.5.0 check config /m/prometheus.yml
+
+      - name: Check the Grafana dashboard
+        run: python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert d['uid']=='code-review-service' and len(d['panels'])>=8, 'dashboard'" monitoring/grafana/dashboards/code-review-service.json
+
+      - name: Check the compose file, with and without the profile
+        run: |
+          docker compose --profile monitoring config --quiet
+          services="$(docker compose config --services | sort | tr '\n' ' ')"
+          echo "Without the profile: $services"
+          test "$services" = "code-review-backend lens llm-chatbot "
+
   # Publishes the image to GitHub's container registry, only after the tests and the image check
   # passed, and only for a push to master (tag: edge) or a version tag (1.2.3, 1.2, latest).
   # A pull request never publishes. Only this job may write packages.

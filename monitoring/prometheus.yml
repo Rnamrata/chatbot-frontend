@@ -1,0 +1,11 @@
+# Prometheus for the monitoring profile in compose.yaml: reads code-review-backend's metrics over
+# the compose network (the service publishes no port). See "Monitoring" in the README.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: code-review-backend
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["code-review-backend:4000"]

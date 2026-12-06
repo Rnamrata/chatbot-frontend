@@ -16,6 +16,11 @@
 #   docker --context kiri compose ps                 each service's state and health
 #   docker --context kiri compose logs -f llm-chatbot
 #   docker --context kiri compose down               stop
+#
+# Monitoring (Prometheus and Grafana for the review service) is optional:
+#   docker --context kiri compose --profile monitoring up -d     also start it: Grafana on http://localhost:3030
+#   GRAFANA_PORT=3031 PROMETHEUS_PORT=9091 ...                    other ports, if 3030 or 9090 is taken
+#   docker --context kiri compose --profile monitoring down      stop everything, monitoring included
 name: lens
 
 x-ollama-host: &ollama-host
@@ -92,5 +97,47 @@ services:
     stop_grace_period: 110s
     restart: unless-stopped
 
+  # Monitoring, only with --profile monitoring. Ports are on this machine only.
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      code-review-backend:
+        condition: service_started
+    restart: unless-stopped
+
+  # Viewable without a login (read-only); the data source and dashboard come from monitoring/grafana
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: [monitoring]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/code-review-service.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3030}:3000"
+    depends_on:
+      prometheus:
+        condition: service_started
+    restart: unless-stopped
+
 volumes:
   whisper-models:
+  prometheus-data:
+  grafana-data:
