@@ -40,3 +40,6 @@ Thumbs.db
 
 # Archives made by scripts/backup.sh
 backups/
+
+# Local settings for compose (ports, OLLAMA_URL)
+.env

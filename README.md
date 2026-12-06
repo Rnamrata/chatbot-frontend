@@ -146,6 +146,26 @@ Leave out `--context kiri` to use Docker Desktop. A first local build takes a fe
 DOCKER_CONTEXT=kiri bash scripts/backup.sh
 ```
 
+#### Monitoring
+
+An optional `monitoring` profile adds [Prometheus](https://prometheus.io) and [Grafana](https://grafana.com) for the review service. Prometheus reads code-review-backend's `/metrics` every 15 s, inside Docker's network, and keeps 15 days of data. Grafana opens on a dashboard, **Code review service**: whether the service is up, reviews per minute, review and analyzer times, analyzer failures, findings by severity and source, HTTP requests and 429s, and the Node process's memory and event-loop lag.
+
+```bash
+docker --context kiri compose --profile monitoring up -d
+```
+
+Then open http://localhost:3030 (Grafana, read-only without a login) or http://localhost:9090 (Prometheus). Both listen on this machine only. The panels only move while reviews run, so run one in Lens to see data.
+
+If 3030 or 9090 is already taken, choose other ports with `GRAFANA_PORT` and `PROMETHEUS_PORT`, on the command line (`GRAFANA_PORT=3031 docker --context kiri compose --profile monitoring up -d`) or in a `.env` file next to `compose.yaml`.
+
+Stop with the same flag; without it, `down` leaves Prometheus and Grafana running:
+
+```bash
+docker --context kiri compose --profile monitoring down
+```
+
+The data source and dashboard come from files in `monitoring/`, so change the dashboard there rather than in Grafana. Collected data is kept in the `prometheus-data` and `grafana-data` volumes between runs.
+
 ## Scripts
 
 | Command | What it does |
@@ -178,7 +198,7 @@ It makes the same calls Lens makes, in order: health, add a text file to Sources
 
 ## Continuous integration
 
-GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every pull request into `master` and every push to `master`. On Node 24 it runs `npm ci`, `npm run build` and the tests once. It also builds the Docker image and smoke-tests it (`scripts/docker-smoke-test.sh`); after a merge into `master` it publishes the image for amd64 and arm64 as `ghcr.io/rnamrata/chatbot-frontend:edge`, and a version tag such as `v0.1.0` also publishes `0.1.0`, `0.1` and `latest`. Run the same checks locally before opening a pull request:
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every pull request into `master` and every push to `master`. On Node 24 it runs `npm ci`, `npm run build` and the tests once. It also builds the Docker image and smoke-tests it (`scripts/docker-smoke-test.sh`); after a merge into `master` it publishes the image for amd64 and arm64 as `ghcr.io/rnamrata/chatbot-frontend:edge`, and a version tag such as `v0.1.0` also publishes `0.1.0`, `0.1` and `latest`. A third job checks the monitoring profile: the Prometheus config with `promtool`, the dashboard JSON, and that plain `compose up` still starts only the three services. Run the same checks locally before opening a pull request:
 
 ```bash
 npm ci && npm run build && npx ng test --watch=false
@@ -198,6 +218,7 @@ src/app/
     history/  History: page, service, date groups, search, pin and delete; also feeds the sidebar's Recent
   testing/    Test helpers: a fake connection status, typing into fields, finding buttons by text
 scripts/smoke.mjs          Smoke test: full run against llm-chatbot, the review service and Ollama
+monitoring/                Prometheus config, and Grafana's data source and dashboard (the monitoring profile)
 .github/workflows/ci.yml   CI: install, build and test
 ```
 
