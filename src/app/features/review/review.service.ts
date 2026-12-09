@@ -13,6 +13,7 @@ import {
   extensionOf,
   languageOf,
 } from './review.models';
+import { newId } from '../../shared/new-id';
 
 /** Flask waits up to 60 s for the review service; leave room for storing and embedding. */
 const REVIEW_TIMEOUT_MS = 5 * 60_000;
@@ -69,7 +70,7 @@ export class ReviewService {
 
   /** Starts a review and returns the job id to navigate to. */
   async start(file: File): Promise<string> {
-    const id = crypto.randomUUID();
+    const id = newId();
     const job = signal<ReviewJob>({
       id,
       filename: file.name,

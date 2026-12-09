@@ -24,6 +24,7 @@ import { Composer } from './composer';
 import { MessageList } from './message-list';
 import { SuggestedQuestions } from './suggested-questions';
 import { Problem, Welcome } from './welcome';
+import { newId } from '../../shared/new-id';
 
 /** Shown on an empty chat once there are sources. llm-chatbot doesn't suggest questions yet. */
 const STARTERS = ['Summarize my sources in 5 points', 'What are the main ideas?', 'Which terms should I know?'];
@@ -218,7 +219,7 @@ export class ChatPage {
     let id = this.sessionId();
     if (!id) {
       // Flask creates the session on the first call that uses this id.
-      id = crypto.randomUUID();
+      id = newId();
       this.chat.start(id);
       void this.router.navigate(['/chat', id], { state: { keepFocus: true, ...(keepDialog && { addSources: true }) } });
     }

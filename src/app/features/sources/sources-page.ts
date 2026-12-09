@@ -5,6 +5,7 @@ import { Icon } from '../../shared/icon';
 import { ChatService } from '../chat/chat.service';
 import { SourcesService } from './sources.service';
 import { SourcesTable } from './sources-table';
+import { newId } from '../../shared/new-id';
 
 /** The library of everything Lens can answer from: choose sources for a chat, or delete them. */
 @Component({
@@ -73,7 +74,7 @@ export class SourcesPage {
 
   /** A new chat that answers from the chosen sources only. */
   protected startChat(): void {
-    const id = crypto.randomUUID();
+    const id = newId();
     this.chat.start(id);
     this.chat.setSources(id, this.chosen());
     void this.router.navigate(['/chat', id], { state: { keepFocus: true } });
