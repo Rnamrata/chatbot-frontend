@@ -42,7 +42,15 @@ export interface UploadResponse {
   chunks_created?: number;
   reused?: boolean;
   source?: LibrarySource | null;
+  /** Added from a chat: the sources that chat now answers from. Older servers leave it out. */
+  session_source_ids?: string[];
   error?: string;
+}
+
+/** A source added from a chat, and what that chat now answers from (when the server says). */
+export interface AddedToChat {
+  source: LibrarySource | null;
+  chatSourceIds?: string[];
 }
 
 export type AddKind = 'file' | 'youtube' | 'web';

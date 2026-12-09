@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, finalize, map } from 'rxjs';
 import { API_BASE_URL } from '../../core/api';
-import { AddKind, LibrarySource, SourceOverview, SourcesResponse, UploadResponse } from './sources.models';
+import { AddKind, AddedToChat, LibrarySource, SourceOverview, SourcesResponse, UploadResponse } from './sources.models';
 
 const UPLOAD_PATH: Record<AddKind, string> = {
   file: '/upload/file',
@@ -47,7 +47,7 @@ export class SourcesService {
    * Adds a file or link from a chat: it joins that chat's sources (and the library). The
    * caller shows the progress and the result; the list refreshes once it is done.
    */
-  addToChat(kind: AddKind, payload: File | { url: string }, sessionId: string): Observable<LibrarySource | null> {
+  addToChat(kind: AddKind, payload: File | { url: string }, sessionId: string): Observable<AddedToChat> {
     let body: FormData | { url: string; session_id: string };
     if (payload instanceof File) {
       body = new FormData();
@@ -59,7 +59,7 @@ export class SourcesService {
     // Flask lists the upload as "processing" once the request arrives.
     setTimeout(() => this.load(), 500);
     return this.http.post<UploadResponse>(`${this.baseUrl}${UPLOAD_PATH[kind]}`, body).pipe(
-      map((res) => res.source ?? null),
+      map((res) => ({ source: res.source ?? null, ...(res.session_source_ids && { chatSourceIds: res.session_source_ids }) })),
       finalize(() => this.load()),
     );
   }

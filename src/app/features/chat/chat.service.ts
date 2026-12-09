@@ -5,6 +5,7 @@ import { API_BASE_URL } from '../../core/api';
 import { ActivityService } from '../../core/activity.service';
 import { explainAddError } from '../sources/add-errors';
 import { SourcesService } from '../sources/sources.service';
+import { AddedToChat } from '../sources/sources.models';
 import {
   ChatProgress,
   ChatResponse,
@@ -116,9 +117,9 @@ export class ChatService {
     const upload: FileUpload = { id: crypto.randomUUID(), name: file.name, status: 'adding' };
     c.uploads.update((list) => [...list, upload]);
     this.library.addToChat('file', file, sessionId).subscribe({
-      next: (source) => {
+      next: (added) => {
         c.uploads.update((list) => list.filter((u) => u.id !== upload.id));
-        if (source) this.joined(sessionId, source.id);
+        this.joined(sessionId, added);
         this.activity.changed();
         this.askWaiting(c, sessionId);
       },
@@ -137,10 +138,19 @@ export class ChatService {
     this.entry(sessionId).uploads.update((list) => list.filter((u) => u.id !== uploadId));
   }
 
-  /** A source added from the chat (a file, or a link sent with a question) joins its sources. */
-  joined(sessionId: string, sourceId: string): void {
+  /**
+   * A source added from the chat (a file, or a link sent with a question) joins its sources. The
+   * server says what the chat now answers from: a chat on every source keeps the sources its
+   * answers cited, plus the new one. An older server doesn't say, so the new one is added here.
+   */
+  private joined(sessionId: string, added: AddedToChat): void {
     const c = this.entry(sessionId);
-    if (!c.sourceIds().includes(sourceId)) c.sourceIds.update((ids) => [...ids, sourceId]);
+    if (added.chatSourceIds) {
+      c.sourceIds.set(added.chatSourceIds);
+    } else if (added.source && !c.sourceIds().includes(added.source.id)) {
+      const id = added.source.id;
+      c.sourceIds.update((ids) => [...ids, id]);
+    }
   }
 
   /** Loads a chat from Flask the first time it is opened. */
@@ -245,11 +255,11 @@ export class ChatService {
     const link = c.messages().find((m) => m.id === messageId)?.link;
     if (!link) return;
     this.library.addToChat(link.kind, { url: link.url }, sessionId).subscribe({
-      next: (source) => {
+      next: (added) => {
         const asked = c.messages().find((m) => m.id === messageId);
         if (!asked?.link) return;
         patch(c, messageId, { link: { ...asked.link, status: 'added' } });
-        if (source) this.joined(sessionId, source.id);
+        this.joined(sessionId, added);
         this.activity.changed();
         if (asked.text) {
           // Asked right after the question, so the answer shows under it

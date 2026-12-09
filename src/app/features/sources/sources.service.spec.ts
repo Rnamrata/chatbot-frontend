@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { addedLabel, badgeLabel, checkFile, findLink, typeLabel } from './source-checks';
-import { LibrarySource } from './sources.models';
+import { AddedToChat, LibrarySource } from './sources.models';
 import { SourcesService } from './sources.service';
 
 const API = '/api';
@@ -42,16 +42,16 @@ describe('SourcesService', () => {
   });
 
   it('adds a file from a chat, with the chat id, and refreshes the list', () => {
-    const added: (LibrarySource | null)[] = [];
+    const added: AddedToChat[] = [];
     sources.addToChat('file', new File(['hello'], 'notes.pdf'), 's1').subscribe((s) => added.push(s));
 
     const req = http.expectOne(`${API}/upload/file`);
     const body = req.request.body as FormData;
     expect((body.get('file') as File).name).toBe('notes.pdf');
     expect(body.get('session_id')).toBe('s1');
-    req.flush({ success: true, chunks_created: 45, source: notes });
+    req.flush({ success: true, chunks_created: 45, source: notes, session_source_ids: ['book', notes.id] });
 
-    expect(added).toEqual([notes]);
+    expect(added).toEqual([{ source: notes, chatSourceIds: ['book', notes.id] }]);
     http.expectOne(`${API}/sources`).flush({ success: true, sources: [notes], total: 1 });
     vi.advanceTimersByTime(500); // the early refresh that shows "processing"
     http.expectOne(`${API}/sources`).flush({ success: true, sources: [notes], total: 1 });
