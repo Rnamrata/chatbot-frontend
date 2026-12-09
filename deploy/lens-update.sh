@@ -44,7 +44,11 @@ if [ -n "$OLLAMA" ] && ! curl -fsS -m 5 "$OLLAMA" > /dev/null 2>&1; then
   exit 0
 fi
 
-image_of() { compose config --images "$1" 2>/dev/null | head -n1; }
+# The image compose.yaml names for one service. (`config --images <service>` also lists the
+# images of the services it depends on, so it can't be used for this.)
+image_of() {
+  compose config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"][sys.argv[1]]["image"])' "$1"
+}
 running_id() {
   local id
   id="$(compose ps -q "$1" 2>/dev/null | head -n1)"
@@ -65,6 +69,7 @@ ready() {
 declare -A OLD IMAGE
 for s in "${SERVICES[@]}"; do
   IMAGE[$s]="$(image_of "$s")"
+  [ -n "${IMAGE[$s]}" ] || { log "Could not read the image of $s from compose.yaml."; exit 1; }
   OLD[$s]="$(running_id "$s")"
 done
 
@@ -96,7 +101,8 @@ summary=""
 for s in "${changed[@]}"; do summary+=" $s@$(revision "${IMAGE[$s]}")"; done
 log "Updating:$summary"
 
-compose up -d "${SERVICES[@]}"
+# A failed `up` (a dependency that never became healthy, say) counts as not healthy: roll back
+compose up -d "${SERVICES[@]}" || log "Starting the new images failed."
 
 deadline=$((SECONDS + WAIT_SECONDS))
 healthy=false
@@ -122,6 +128,6 @@ for s in "${changed[@]}"; do
     docker tag "${OLD[$s]}" "${IMAGE[$s]}"
   fi
 done
-compose up -d "${SERVICES[@]}"
+compose up -d "${SERVICES[@]}" || log "Starting the previous images failed too: see docker compose ps."
 log "ROLLED BACK:$summary. Lens runs the previous images again."
 exit 1

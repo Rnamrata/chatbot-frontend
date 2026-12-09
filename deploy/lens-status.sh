@@ -10,8 +10,8 @@ echo "Images: ${LENS_IMAGE_TAG:-$(grep -s '^LENS_IMAGE_TAG=' .env | cut -d= -f2)
 echo
 printf '%-22s %-10s %-9s %s\n' SERVICE STATE COMMIT BUILT
 for s in lens llm-chatbot code-review-backend; do
-  id="$(docker compose ps -q "$s" 2>/dev/null | head -n1)"
-  if [ -z "$id" ]; then printf '%-22s %s\n' "$s" "not running"; continue; fi
+  id="$(docker compose ps -aq "$s" 2>/dev/null | head -n1)"
+  if [ -z "$id" ]; then printf '%-22s %s\n' "$s" "no container"; continue; fi
   state="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id")"
   image="$(docker inspect -f '{{.Image}}' "$id")"
   rev="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image" | cut -c1-7)"
@@ -21,7 +21,8 @@ done
 
 echo
 if command -v systemctl > /dev/null && systemctl list-timers lens-update.timer --no-legend 2>/dev/null | grep -q .; then
-  echo "Next check: $(systemctl show lens-update.timer -p NextElapseUSecRealtime --value)"
+  # The timer counts from boot and from the last run, so list-timers works out the time
+  echo "Next check: $(systemctl list-timers lens-update.timer --no-legend | awk '{print $1, $2, $3, "(" $4, $5 ")"}')"
 else
   echo "The update timer isn't installed (sudo bash deploy/install.sh)."
 fi
