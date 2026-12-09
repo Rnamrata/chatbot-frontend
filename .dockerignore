@@ -7,3 +7,5 @@ coverage
 backups
 monitoring
 docs
+deploy
+.env
