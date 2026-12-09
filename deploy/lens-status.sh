@@ -21,8 +21,11 @@ done
 
 echo
 if command -v systemctl > /dev/null && systemctl list-timers lens-update.timer --no-legend 2>/dev/null | grep -q .; then
-  # The timer counts from boot and from the last run, so list-timers works out the time
-  echo "Next check: $(systemctl list-timers lens-update.timer --no-legend | awk '{print $1, $2, $3, "(" $4, $5 ")"}')"
+  # The timer counts from boot and from the last run, so list-timers works out the time. Its
+  # first four columns are the time ("Wed 2026-12-09 00:53:01 EST"); the wait is worked out here.
+  next="$(systemctl list-timers lens-update.timer --no-legend | awk '{print $1, $2, $3, $4}')"
+  wait=$(( ($(date -d "$next" +%s) - $(date +%s) + 59) / 60 ))
+  if [ "$wait" -gt 0 ]; then echo "Next check: $next (in ${wait} min)"; else echo "Next check: $next (now)"; fi
 else
   echo "The update timer isn't installed (sudo bash deploy/install.sh)."
 fi

@@ -206,6 +206,12 @@ bash deploy/lens-update.sh          # check now, without waiting for the timer
 sudo bash deploy/install.sh --remove   # stop updating automatically (Lens keeps running)
 ```
 
+Each check also starts Lens if it isn't running, so to stop Lens on the server, stop the timer first. Both start again at the next boot:
+
+```bash
+sudo systemctl stop lens-update.timer && docker compose down
+```
+
 ## Scripts
 
 | Command | What it does |
