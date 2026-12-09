@@ -19,7 +19,7 @@ llm-chatbot / Flask (:5001) ── Ollama (llama3.2, qwen2.5-coder:7b, nomic-emb
 code-review-backend / Node (:4000)
 ```
 
-The browser only ever calls Flask; Flask forwards reviews to the Node service.
+The browser only talks to Lens's own address: `/api/...` is passed on to Flask (by the dev server with `npm start`, by nginx in the container), and Flask forwards reviews to the Node service.
 
 ## Table of Contents
 
@@ -47,6 +47,9 @@ The browser only ever calls Flask; Flask forwards reviews to the Node service.
 | 8. Sources in the chat | A chat's own sources ("Answering from" chips, the + dialog, links added on send, files dropped on the chat), Sources as a library (search, select, start a chat with these, delete), plain explanations when adding fails, AI findings marked as needing a check, Code Review always opens a new review | Done |
 | 9. Explain why | An opened finding shows why it matters and a source to read (the card's fix stands in when the check gave no suggestion); Ask Lens answers end with that source; links in answers open in a new tab | Done |
 | 10. Source overviews | "Summarize this" answers at once from an overview of each source (what it is, then its key topics), written in the background when the source is added; a question sent while a file is still being added waits for it; "Summarizing *book.pdf* · 0:12" while an overview is still being written; the Sources library shows each overview, or offers to write one | Done |
+| 11. Containers | Lens served by nginx, one compose file for all three services (Kiri or Docker Desktop), health checks, backups | Done |
+| 12. Monitoring | An optional Prometheus and Grafana profile for the review service | Done |
+| 13. Releases and a Linux server | Images published by CI, promotion to `stable` after an approval, a Linux server that updates itself and rolls back, Lens working over plain `http` from another machine | Done |
 
 
 ## Prerequisites
@@ -245,6 +248,7 @@ sudo systemctl stop lens-update.timer && docker compose down
 - Answers: markdown and code blocks, links that open in a new tab, tildes kept as text (never strikethrough)
 - History: groups, search, filters, pin, delete, clear old chats, empty state, the full title on a shortened one
 - Layout: the drawer and skip link, the connection card, the mode switch, theme and status services
+- Shared helpers: ids and copying to the clipboard, on secure pages and over plain `http`
 
 **Smoke test** (`npm run smoke`) is the full run against the real services. Start Ollama, llm-chatbot and code-review-backend first, then:
 
@@ -256,7 +260,7 @@ It makes the same calls Lens makes, in order: health, add a text file to Sources
 
 ## Continuous integration
 
-GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every pull request into `master` and every push to `master`. On Node 24 it runs `npm ci`, `npm run build` and the tests once. It also builds the Docker image and smoke-tests it (`scripts/docker-smoke-test.sh`); after a merge into `master` it publishes the image for amd64 and arm64 as `ghcr.io/rnamrata/chatbot-frontend:edge`, and a version tag such as `v0.1.0` also publishes `0.1.0`, `0.1` and `latest`. A third job checks the monitoring profile: the Prometheus config with `promtool`, the dashboard JSON, and that plain `compose up` still starts only the three services. Every image published from `master` is also tagged with its commit, `sha-<short id>`.
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every pull request into `master` and every push to `master`. On Node 24 it runs `npm ci`, `npm run build` and the tests once. It also builds the Docker image and smoke-tests it (`scripts/docker-smoke-test.sh`); after a merge into `master` it publishes the image for amd64 and arm64 as `ghcr.io/rnamrata/chatbot-frontend:edge`, then pulls the published image by its digest and smoke-tests it again, and a version tag such as `v0.1.0` also publishes `0.1.0`, `0.1` and `latest`. A third job checks the monitoring profile: the Prometheus config with `promtool`, the dashboard JSON, and that plain `compose up` still starts only the three services. Every image published from `master` is also tagged with its commit, `sha-<short id>`.
 
 **Promoting to production.** [`.github/workflows/promote.yml`](.github/workflows/promote.yml), in this repository and in llm-chatbot and code-review-backend, moves the image's `stable` tag after a successful CI run on `master`. It runs in the `production` environment, whose required reviewer must approve it first (Actions > the waiting run > Review deployments), so nothing reaches production without that approval. It re-tags the image CI already tested, for both platforms, instead of building it again, so it finishes in seconds. Only the newest waiting promotion is kept. To roll production back, run the workflow by hand (Actions > Promote to production > Run workflow) with an older commit. Servers set up with `deploy/install.sh` follow `stable` (see [Updating a server automatically](#updating-a-server-automatically)).
 
@@ -271,7 +275,7 @@ npm ci && npm run build && npx ng test --watch=false
 ```
 src/app/
   core/       API_BASE_URL, theme, layout, page header, activity (tells History to reload), connection status (polls /health)
-  shared/     Icon set, Lens logo, Lens avatar
+  shared/     Icon set, Lens logo, Lens avatar, newId and copyText (they also work over plain http)
   layout/     App shell, sidebar, mode switch, theme toggle, connection status card
   features/
     chat/     Document Q&A: page, service, messages, markdown answers, sources, composer, welcome, the chat's sources (chips, + dialog)
@@ -280,10 +284,15 @@ src/app/
     history/  History: page, service, date groups, search, pin and delete; also feeds the sidebar's Recent
   testing/    Test helpers: a fake connection status, typing into fields, finding buttons by text
 scripts/smoke.mjs          Smoke test: full run against llm-chatbot, the review service and Ollama
+scripts/docker-smoke-test.sh  Checks a built image: nginx serves the app and its routes (CI runs it)
+scripts/backup.sh          Backs up llm-chatbot's data (see Backups)
+Dockerfile, nginx.conf     The image: build with Node, serve with nginx, pass /api on to llm-chatbot
+compose.yaml               All three services together, plus the optional monitoring profile
 monitoring/                Prometheus config, and Grafana's data source and dashboard (the monitoring profile)
 .github/workflows/ci.yml   CI: install, build and test, then publish the image
 .github/workflows/promote.yml  Promote to production: moves the stable tag after an approval
 deploy/                    A Linux server that follows production: install.sh, lens-update.sh (update, roll back), lens-status.sh
+docs/superpowers/          Design notes and plans written before larger changes
 ```
 
 Conventions:
@@ -313,16 +322,18 @@ Answers and reviews come from small models running on your computer. They are us
 - **Documents:** an answer uses the passages that match best, so a detail elsewhere in a long source can be missed. "Summarize this" gives an overview of the main topics. Answers can mix up sources or credit something to the wrong party, and video transcripts can misspell names.
 - **Code review:** linter findings are reliable. Findings marked **AI · check it** can be wrong or on a nearby line, their severity is rough, and some logic bugs are missed.
 - **Ask Lens** explains the findings it is given, so it tends to agree with a wrong one. The source link under an answer is sometimes missing.
-- **Speed** depends on your machine: answers take seconds, a review with the AI reviewer up to about a minute, longer right after Ollama loads a model.
+- **Speed** depends on your machine: answers take seconds, a review with the AI reviewer up to about a minute, longer right after Ollama loads a model. Without a GPU it is much slower: on a CPU-only laptop an Ask Lens answer took over two minutes.
 
 ### Other limitations
 
 Some of these come from what llm-chatbot returns today, others from Lens keeping some state only in the browser tab:
 
+- **No login.** Lens has no accounts: anyone who can open its address sees every source and chat, and can add or delete them. On your own computer that is only you; on a server, keep it to a network you trust.
+- **What can be added:** PDF, TXT and Markdown files up to 20 MB, YouTube videos and web pages. Code review takes one Python, JavaScript, TypeScript or Java file at a time, up to 1 MB.
 - **Citations** are numbered source chips under each answer. The design puts them inside the text, but answers carry no citation markers.
 - **Source passages** show the first 200 characters of the matching chunk without a highlight, because Flask sends no match position or page number.
 - **Suggested questions** are three fixed starters on an empty chat. Lens shows the server's suggestions once `/chat` returns `suggested_questions`.
-- **Chats are saved by llm-chatbot** in its `data/sessions.json`, so History and open chats survive a restart, with their sources. Chats from before llm-chatbot PR #8 were only in memory and are gone.
+- **Chats from before llm-chatbot PR #8** were only kept in memory and are gone. Newer ones are saved in its `data/sessions.json` and survive a restart.
 - **Old vector data:** chunks stored by an earlier llm-chatbot version have no type and are effectively unsearchable. They show on the Sources screen as "Older data without details · Outdated". If answers only cite code-review files or "Unknown source", remove that row and add your documents again.
 - **Adding a source that is already there** reuses it: the same link, or the same file with the same content. To refresh a link that changed, delete it in Sources first. Deleting a source removes it from search and from every chat that used it; the uploaded file stays in llm-chatbot's `uploads/` folder.
 - **A link sent with a question** shows on that question until the page is reloaded; after that the question shows as text, and the source stays in the chat's "Answering from" list.
