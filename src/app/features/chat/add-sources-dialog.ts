@@ -25,6 +25,12 @@ import { FileUpload } from './chat.models';
           </button>
           <span class="note">PDF, TXT or Markdown, up to 20 MB. You can also drop files on the chat.</span>
           <input #file type="file" class="visually-hidden" [accept]="accept" multiple (change)="onFiles(file)" tabindex="-1" />
+          <p class="uploading" role="status">
+            @if (uploadingLabel(); as label) {
+              <app-icon name="spinner" [size]="14" />
+              {{ label }}
+            }
+          </p>
           @if (fileProblem(); as problem) {
             <p class="problem" role="alert">{{ problem }}</p>
           }
@@ -46,6 +52,24 @@ import { FileUpload } from './chat.models';
 
         <span class="label">Your sources</span>
         <div class="list">
+          @for (u of failed(); track u.id) {
+            <div class="row failed" role="alert">
+              <app-icon name="alert" [size]="18" />
+              <span class="text">
+                <span class="name" [title]="u.name">Couldn't add {{ u.name }}</span>
+                <span class="why">{{ u.error }}</span>
+                @if (u.detail) {
+                  <details>
+                    <summary>Details</summary>
+                    {{ u.detail }}
+                  </details>
+                }
+              </span>
+              <button type="button" class="x small" [attr.aria-label]="'Dismiss the message about ' + u.name" (click)="dismiss.emit(u.id)">
+                <app-icon name="close" [size]="14" />
+              </button>
+            </div>
+          }
           @for (u of adding(); track u.id) {
             <div class="row busy">
               <input type="checkbox" checked disabled [attr.aria-label]="u.name + ' is being added to this chat'" />
@@ -69,7 +93,7 @@ import { FileUpload } from './chat.models';
               <span class="status" [class.busy]="s.busy">{{ s.busy ? 'Adding…' : 'Ready' }}</span>
             </label>
           } @empty {
-            @if (!adding().length) {
+            @if (!adding().length && !failed().length) {
               <span class="none">{{ query() ? 'No sources match your search.' : 'No sources yet. Upload a file, or paste a link in the message.' }}</span>
             }
           }
@@ -166,6 +190,43 @@ import { FileUpload } from './chat.models';
       margin: 0;
       color: var(--danger);
       font-size: 13px;
+    }
+    .uploading {
+      display: flex;
+      flex-basis: 100%;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      font-size: 13px;
+      color: var(--busy);
+    }
+    .uploading:empty {
+      display: none;
+    }
+    .row.failed {
+      align-items: flex-start;
+      cursor: default;
+      color: var(--danger);
+    }
+    .row.failed:hover {
+      background: none;
+    }
+    .row.failed .text {
+      color: var(--ink);
+    }
+    .why,
+    details {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    details {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .x.small {
+      flex: none;
+      width: 32px;
+      height: 32px;
     }
     .search {
       display: flex;
@@ -349,6 +410,8 @@ export class AddSourcesDialog {
   /** The sources the chat should use ([] = every source). */
   readonly apply = output<string[]>();
   readonly upload = output<File>();
+  /** Hides a failed upload's message (by its upload id). */
+  readonly dismiss = output<string>();
 
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   protected readonly accept = FILE_TYPES.join(',');
@@ -375,9 +438,18 @@ export class AddSourcesDialog {
       }));
   });
   protected readonly adding = computed(() => this.uploads().filter((u) => u.status === 'adding'));
+  protected readonly failed = computed(() => this.uploads().filter((u) => u.status === 'failed'));
+  /** Next to the button: the upload started, even before the server answers. */
+  protected readonly uploadingLabel = computed(() => {
+    const list = this.adding();
+    if (!list.length) return null;
+    return list.length === 1 ? `Uploading ${list[0].name}…` : `Uploading ${list.length} files…`;
+  });
   protected readonly hasLegacy = computed(() => this.library().some((s) => s.status === 'outdated'));
   private readonly count = computed(() => this.picked().filter((id) => this.library().some((s) => s.id === id)).length);
   protected readonly selectedLabel = computed(() => {
+    const busy = this.adding().length;
+    if (busy) return busy === 1 ? "The new file joins this chat when it's ready" : `The ${busy} new files join this chat when they're ready`;
     const n = this.count();
     return n === 0 ? 'Nothing selected: the chat uses all sources' : `${n} selected`;
   });
@@ -398,6 +470,18 @@ export class AddSourcesDialog {
         el.showModal();
       } else if (!this.open() && el.open) {
         el.close();
+      }
+    });
+
+    // A file that finishes while the dialog is open has joined the chat: tick it, so "Use N
+    // sources" keeps it instead of taking it out again.
+    let before: string[] = [];
+    effect(() => {
+      const now = this.chosen();
+      const joined = now.filter((id) => !before.includes(id));
+      before = now;
+      if (joined.length && untracked(() => this.open())) {
+        untracked(() => this.picked.update((list) => [...list, ...joined.filter((id) => !list.includes(id))]));
       }
     });
   }

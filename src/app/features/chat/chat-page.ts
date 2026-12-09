@@ -109,8 +109,12 @@ export class ChatPage {
   constructor() {
     this.chat.refreshStats();
     this.library.load();
-    // A new chat moves from /chat to /chat/<id> after the first question: stay in the composer.
-    if (this.router.currentNavigation()?.extras.state?.['keepFocus']) {
+    // A new chat moves from /chat to /chat/<id> after the first question or file: stay in the
+    // composer, or in the "Add sources" dialog if the file was picked there.
+    const state = this.router.currentNavigation()?.extras.state;
+    if (state?.['addSources']) {
+      this.dialogOpen.set(true);
+    } else if (state?.['keepFocus']) {
       afterNextRender(() => this.composer().focus());
     }
 
@@ -172,7 +176,8 @@ export class ChatPage {
   }
 
   protected addFile(file: File): void {
-    this.chat.addFile(this.ensureSession(), file);
+    // Picked in the dialog: the dialog stays open on the new chat's page, showing the upload
+    this.chat.addFile(this.ensureSession(this.dialogOpen()), file);
   }
 
   protected dismissUpload(uploadId: string): void {
@@ -209,13 +214,13 @@ export class ChatPage {
    * The chat's id. A new chat gets one as soon as it needs it (its first question, a source
    * chosen or a file added) and moves from /chat to /chat/<id>.
    */
-  private ensureSession(): string {
+  private ensureSession(keepDialog = false): string {
     let id = this.sessionId();
     if (!id) {
       // Flask creates the session on the first call that uses this id.
       id = crypto.randomUUID();
       this.chat.start(id);
-      void this.router.navigate(['/chat', id], { state: { keepFocus: true } });
+      void this.router.navigate(['/chat', id], { state: { keepFocus: true, ...(keepDialog && { addSources: true }) } });
     }
     return id;
   }

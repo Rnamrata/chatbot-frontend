@@ -119,6 +119,48 @@ describe('AddSourcesDialog', () => {
     expect(uploaded).toEqual([good]);
     expect(el.querySelector('.problem')?.textContent).toContain('not slides.pptx');
   });
+
+  it('says a file is uploading, and that it joins the chat when ready', async () => {
+    const { fixture, el } = await render([]);
+    expect(el.querySelector('.uploading')?.textContent?.trim()).toBe('');
+
+    fixture.componentRef.setInput('uploads', [{ id: 'u1', name: 'book.pdf', status: 'adding' }]);
+    await fixture.whenStable();
+
+    expect(el.querySelector('.uploading')?.textContent).toContain('Uploading book.pdf…');
+    expect(el.querySelector('.row.busy')?.textContent).toContain('book.pdf');
+    expect(el.querySelector('.count')?.textContent).toBe("The new file joins this chat when it's ready");
+  });
+
+  it('shows why a file could not be added, and dismisses the message', async () => {
+    const { fixture, el } = await render([]);
+    const dismissed: string[] = [];
+    fixture.componentInstance.dismiss.subscribe((id) => dismissed.push(id));
+
+    fixture.componentRef.setInput('uploads', [
+      { id: 'u2', name: 'scan.pdf', status: 'failed', error: 'Lens found no text in this file.', detail: 'No content extracted from file' },
+    ]);
+    await fixture.whenStable();
+
+    const row = el.querySelector('.row.failed')!;
+    expect(row.getAttribute('role')).toBe('alert');
+    expect(row.textContent).toContain("Couldn't add scan.pdf");
+    expect(row.textContent).toContain('Lens found no text in this file.');
+    expect(row.querySelector('details')?.textContent).toContain('No content extracted from file');
+    byText(el, 'button', 'Dismiss the message about scan.pdf').click();
+    expect(dismissed).toEqual(['u2']);
+  });
+
+  it('ticks a file that joined the chat while the dialog was open, so using the choice keeps it', async () => {
+    const { fixture, el, applied } = await render(['pe']);
+
+    fixture.componentRef.setInput('chosen', ['pe', 'trust']);
+    await fixture.whenStable();
+
+    expect(byText<HTMLInputElement>(el, 'label', 'The trust inversion').querySelector('input')!.checked).toBe(true);
+    byText(el, 'button', 'Use 2 sources').click();
+    expect(applied).toEqual([['pe', 'trust']]);
+  });
 });
 
 describe('ChatPage with sources', () => {
@@ -145,7 +187,7 @@ describe('ChatPage with sources', () => {
       fixture.componentRef.setInput('sessionId', newId());
       await fixture.whenStable();
     };
-    return { fixture, el, newId, arrive };
+    return { fixture, el, newId, arrive, navigate };
   }
 
   it('adds a pasted link as a source first, then asks the question from it', async () => {
@@ -262,7 +304,7 @@ describe('ChatPage with sources', () => {
   });
 
   it('chooses sources for a new chat through +, before the first question', async () => {
-    const { fixture, el, newId } = await render();
+    const { fixture, el, newId, navigate } = await render();
 
     byText(el, 'app-composer button', 'Add sources').click();
     await fixture.whenStable();
@@ -274,5 +316,84 @@ describe('ChatPage with sources', () => {
     const put = http.expectOne(`${API}/chat/session/${newId()}/sources`);
     expect(put.request.body).toEqual({ source_ids: ['trust'] });
     put.flush({ success: true, session: { source_ids: ['trust'] } });
+    // Choosing sources is done: the new chat's page doesn't open the dialog again
+    expect(navigate.mock.calls[0][1]).toEqual({ state: { keepFocus: true } });
+  });
+
+  /** A chat that already has questions and answers, answering from `sourceIds` ([] = all sources). */
+  async function openRunningChat(sourceIds: string[]) {
+    const page = await render();
+    page.fixture.componentRef.setInput('sessionId', 's1');
+    await page.fixture.whenStable();
+    http.expectOne(`${API}/chat/history/s1`).flush({
+      source_ids: sourceIds,
+      history: [{ question: 'What is prompt engineering?', answer: 'It is the craft of writing inputs for a model.', timestamp: '2026-12-08T10:00:00' }],
+      length: 1,
+    });
+    await page.fixture.whenStable();
+    return page;
+  }
+
+  it('adds a file to a running chat from the dialog: no new chat, the dialog shows it, the chat keeps its history', async () => {
+    const { fixture, el, navigate } = await openRunningChat(['pe']);
+    byText(el, 'app-composer button', 'Add sources').click();
+    await fixture.whenStable();
+
+    const input = el.querySelector<HTMLInputElement>('dialog input[type=file]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'book.pdf')], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(el.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+    expect(el.querySelector('dialog .uploading')?.textContent).toContain('Uploading book.pdf…');
+    const upload = http.expectOne(`${API}/upload/file`);
+    expect((upload.request.body as FormData).get('session_id')).toBe('s1');
+
+    upload.flush({ success: true, source: { ...LIBRARY[0], id: 'bk', name: 'book.pdf' } });
+    await fixture.whenStable();
+    expect(TestBed.inject(ChatService).conversation('s1').sourceIds()).toEqual(['pe', 'bk']);
+    expect(el.querySelectorAll('.user')).toHaveLength(1); // the earlier question is still there
+  });
+
+  it('adds a link to a running chat with a question, then answers it', async () => {
+    const { fixture, el } = await openRunningChat(['pe']);
+    typeInto(el.querySelector('textarea')!, 'Compare with https://example.com/post');
+    await fixture.whenStable();
+    byText(el, 'button', 'Send').click();
+    await fixture.whenStable();
+
+    http.expectNone(`${API}/chat`);
+    http.expectOne(`${API}/upload/web`).flush({ success: true, source: { ...LIBRARY[1], id: 'post', name: 'A post' } });
+    await fixture.whenStable();
+    expect(http.expectOne(`${API}/chat`).request.body).toEqual({ question: 'Compare with', session_id: 's1' });
+    expect(TestBed.inject(ChatService).conversation('s1').sourceIds()).toEqual(['pe', 'post']);
+  });
+
+  it('keeps the sources a running chat on every source has used when a file is added, as the server says', async () => {
+    const { fixture } = await openRunningChat([]);
+    dropFiles(fixture, 'book.pdf');
+    await fixture.whenStable();
+
+    http
+      .expectOne(`${API}/upload/file`)
+      .flush({ success: true, source: { ...LIBRARY[0], id: 'bk', name: 'book.pdf' }, session_source_ids: ['pe', 'trust', 'bk'] });
+    await fixture.whenStable();
+
+    expect(TestBed.inject(ChatService).conversation('s1').sourceIds()).toEqual(['pe', 'trust', 'bk']);
+  });
+
+  it("keeps the dialog open on a new chat's page when a file is picked in it", async () => {
+    const { fixture, el, navigate } = await render();
+    byText(el, 'app-composer button', 'Add sources').click();
+    await fixture.whenStable();
+
+    const input = el.querySelector<HTMLInputElement>('dialog input[type=file]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'book.pdf')], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+
+    expect(navigate.mock.calls[0][1]).toEqual({ state: { keepFocus: true, addSources: true } });
+    http.expectOne(`${API}/upload/file`);
   });
 });
