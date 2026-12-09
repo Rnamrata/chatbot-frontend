@@ -6,6 +6,7 @@ import { Message, Source } from './chat.models';
 import { MarkdownAnswer } from './markdown-answer';
 import { SourceChips } from './source-chips';
 import { SourcePassage } from './source-passage';
+import { copyText } from '../../shared/copy-text';
 
 @Component({
   selector: 'app-message-list',
@@ -76,12 +77,8 @@ export class MessageList {
   }
 
   protected async copy(m: Message): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(m.text);
-      this.copied.set(m.id);
-      setTimeout(() => this.copied.update((id) => (id === m.id ? null : id)), 2000);
-    } catch {
-      // clipboard blocked: nothing to do
-    }
+    if (!(await copyText(m.text))) return;
+    this.copied.set(m.id);
+    setTimeout(() => this.copied.update((id) => (id === m.id ? null : id)), 2000);
   }
 }

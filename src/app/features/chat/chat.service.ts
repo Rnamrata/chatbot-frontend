@@ -19,6 +19,7 @@ import {
   SourceKind,
   StatsResponse,
 } from './chat.models';
+import { newId } from '../../shared/new-id';
 
 export interface Conversation {
   readonly messages: Signal<Message[]>;
@@ -114,7 +115,7 @@ export class ChatService {
   /** Uploads a file to the chat: it joins the chat's sources once Lens has read it. */
   addFile(sessionId: string, file: File): void {
     const c = this.entry(sessionId);
-    const upload: FileUpload = { id: crypto.randomUUID(), name: file.name, status: 'adding' };
+    const upload: FileUpload = { id: newId(), name: file.name, status: 'adding' };
     c.uploads.update((list) => [...list, upload]);
     this.library.addToChat('file', file, sessionId).subscribe({
       next: (added) => {
@@ -415,7 +416,7 @@ function fromHistory(history: HistoryResponse['history']): Message[] {
 }
 
 function message(role: Message['role'], text: string, extra: Partial<Message> = {}): Message {
-  return { id: crypto.randomUUID(), role, text, at: null, status: 'done', sources: [], suggestions: [], ...extra };
+  return { id: newId(), role, text, at: null, status: 'done', sources: [], suggestions: [], ...extra };
 }
 
 function patch(c: Entry, id: string, changes: Partial<Message>): void {

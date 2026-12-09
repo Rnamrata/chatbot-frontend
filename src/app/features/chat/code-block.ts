@@ -1,5 +1,6 @@
 import { Component, input, signal } from '@angular/core';
 import { Icon } from '../../shared/icon';
+import { copyText } from '../../shared/copy-text';
 
 @Component({
   selector: 'app-code-block',
@@ -63,12 +64,8 @@ export class CodeBlock {
   protected readonly copied = signal(false);
 
   protected async copy(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(this.code());
-      this.copied.set(true);
-      setTimeout(() => this.copied.set(false), 2000);
-    } catch {
-      // clipboard blocked: nothing to do
-    }
+    if (!(await copyText(this.code()))) return;
+    this.copied.set(true);
+    setTimeout(() => this.copied.set(false), 2000);
   }
 }
