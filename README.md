@@ -166,6 +166,46 @@ docker --context kiri compose --profile monitoring down
 
 The data source and dashboard come from files in `monitoring/`, so change the dashboard there rather than in Grafana. Collected data is kept in the `prometheus-data` and `grafana-data` volumes between runs.
 
+#### On a Linux server
+
+The same compose file runs Lens on a Linux machine (tested on Ubuntu 26.04 on an Intel laptop, CPU only). Docker runs natively there, without Kiri or Docker Desktop. The steps differ from the Mac in a few places:
+
+1. **Docker:** install Docker Engine with the compose plugin, then `sudo usermod -aG docker $USER` and log in again (or reboot) so `docker` works without `sudo`.
+2. **Ollama** runs on the host, outside Docker, and must listen on all addresses so the containers can reach it through `host.docker.internal` (compose maps that name on Linux). Keeping the models loaded saves a reload of up to a minute on the first question after a pause:
+
+   ```bash
+   curl -fsSL https://ollama.com/install.sh | sh
+   sudo mkdir -p /etc/systemd/system/ollama.service.d
+   printf '[Service]\nEnvironment="OLLAMA_HOST=0.0.0.0:11434"\nEnvironment="OLLAMA_KEEP_ALIVE=-1"\nEnvironment="OLLAMA_MAX_LOADED_MODELS=3"\n' | sudo tee /etc/systemd/system/ollama.service.d/override.conf
+   sudo systemctl daemon-reload && sudo systemctl restart ollama
+   ollama pull gemma3:4b && ollama pull nomic-embed-text && ollama pull qwen2.5-coder:7b
+   ```
+
+   With all three models loaded, Ollama uses about 9 GB; on a 16 GB machine that leaves enough for the containers.
+3. **The three repositories side by side**, as on the Mac (`chatbot-frontend`, `llm-chatbot`, `code-review-backend` in one folder), because compose mounts `../llm-chatbot` for its data. To move your sources and chats over, copy llm-chatbot's `.env`, `chroma_db/`, `data/` and `uploads/` from the Mac with `rsync`.
+4. **Start it** from `chatbot-frontend`: `docker compose pull && docker compose up -d`, then open `http://<server address>:4200` from another machine. On a Mac, allow the browser under System Settings > Privacy & Security > Local Network first, or the page won't load.
+
+Over plain `http` from another machine, the browser treats Lens as an insecure page and hides some APIs (`crypto.randomUUID`, the clipboard). Lens falls back to its own (`src/app/shared/new-id.ts`, `copy-text.ts`), so everything works without HTTPS.
+
+#### Updating a server automatically
+
+A server can follow production instead of every merge: it runs the `stable` images, which change only when you approve a promotion (see [Continuous integration](#continuous-integration)), and updates itself.
+
+```bash
+sudo bash deploy/install.sh
+```
+
+This sets `LENS_IMAGE_TAG=stable` in a `.env` next to `compose.yaml` and installs a systemd timer that runs [`deploy/lens-update.sh`](deploy/lens-update.sh) 2 minutes after boot and then every 5 minutes. Each run asks the registry whether a `stable` image changed (a few kilobytes; layers are downloaded only after a real promotion). If one did, it restarts only those services and waits up to 5 minutes for them to be healthy. If they aren't, it **rolls back**: the previous images run again, and the failed image is never tried again, until a newer one is promoted. It waits while Ollama isn't answering, since the review service can't be healthy without it.
+
+The server doesn't need to stay on. GitHub never contacts it, so a server that's off fails nothing; when it starts, it catches up to the latest approved images in one step.
+
+```bash
+bash deploy/lens-status.sh          # what runs (service, health, commit), the next check, the last updates
+journalctl -t lens-update -f        # follow the updates as they happen
+bash deploy/lens-update.sh          # check now, without waiting for the timer
+sudo bash deploy/install.sh --remove   # stop updating automatically (Lens keeps running)
+```
+
 ## Scripts
 
 | Command | What it does |
@@ -198,7 +238,11 @@ It makes the same calls Lens makes, in order: health, add a text file to Sources
 
 ## Continuous integration
 
-GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every pull request into `master` and every push to `master`. On Node 24 it runs `npm ci`, `npm run build` and the tests once. It also builds the Docker image and smoke-tests it (`scripts/docker-smoke-test.sh`); after a merge into `master` it publishes the image for amd64 and arm64 as `ghcr.io/rnamrata/chatbot-frontend:edge`, and a version tag such as `v0.1.0` also publishes `0.1.0`, `0.1` and `latest`. A third job checks the monitoring profile: the Prometheus config with `promtool`, the dashboard JSON, and that plain `compose up` still starts only the three services. Run the same checks locally before opening a pull request:
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every pull request into `master` and every push to `master`. On Node 24 it runs `npm ci`, `npm run build` and the tests once. It also builds the Docker image and smoke-tests it (`scripts/docker-smoke-test.sh`); after a merge into `master` it publishes the image for amd64 and arm64 as `ghcr.io/rnamrata/chatbot-frontend:edge`, and a version tag such as `v0.1.0` also publishes `0.1.0`, `0.1` and `latest`. A third job checks the monitoring profile: the Prometheus config with `promtool`, the dashboard JSON, and that plain `compose up` still starts only the three services. Every image published from `master` is also tagged with its commit, `sha-<short id>`.
+
+**Promoting to production.** [`.github/workflows/promote.yml`](.github/workflows/promote.yml), in this repository and in llm-chatbot and code-review-backend, moves the image's `stable` tag after a successful CI run on `master`. It runs in the `production` environment, whose required reviewer must approve it first (Actions > the waiting run > Review deployments), so nothing reaches production without that approval. It re-tags the image CI already tested, for both platforms, instead of building it again, so it finishes in seconds. Only the newest waiting promotion is kept. To roll production back, run the workflow by hand (Actions > Promote to production > Run workflow) with an older commit. Servers set up with `deploy/install.sh` follow `stable` (see [Updating a server automatically](#updating-a-server-automatically)).
+
+Run the same checks locally before opening a pull request:
 
 ```bash
 npm ci && npm run build && npx ng test --watch=false
@@ -219,7 +263,9 @@ src/app/
   testing/    Test helpers: a fake connection status, typing into fields, finding buttons by text
 scripts/smoke.mjs          Smoke test: full run against llm-chatbot, the review service and Ollama
 monitoring/                Prometheus config, and Grafana's data source and dashboard (the monitoring profile)
-.github/workflows/ci.yml   CI: install, build and test
+.github/workflows/ci.yml   CI: install, build and test, then publish the image
+.github/workflows/promote.yml  Promote to production: moves the stable tag after an approval
+deploy/                    A Linux server that follows production: install.sh, lens-update.sh (update, roll back), lens-status.sh
 ```
 
 Conventions:

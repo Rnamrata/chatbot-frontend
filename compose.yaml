@@ -21,6 +21,10 @@
 #   docker --context kiri compose --profile monitoring up -d     also start it: Grafana on http://localhost:3030
 #   GRAFANA_PORT=3031 PROMETHEUS_PORT=9091 ...                    other ports, if 3030 or 9090 is taken
 #   docker --context kiri compose --profile monitoring down      stop everything, monitoring included
+#
+# Images: `edge` (the latest on master) by default. A server that runs only what was approved for
+# production sets LENS_IMAGE_TAG=stable in a .env file here (deploy/install.sh does), and
+# deploy/lens-update.sh keeps it up to date.
 name: lens
 
 x-ollama-host: &ollama-host
@@ -30,7 +34,7 @@ x-ollama-host: &ollama-host
 
 services:
   lens:
-    image: ghcr.io/rnamrata/chatbot-frontend:edge
+    image: ghcr.io/rnamrata/chatbot-frontend:${LENS_IMAGE_TAG:-edge}
     build: .
     ports:
       - "4200:80"
@@ -45,7 +49,7 @@ services:
     restart: unless-stopped
 
   llm-chatbot:
-    image: ghcr.io/rnamrata/llm-chatbot:edge
+    image: ghcr.io/rnamrata/llm-chatbot:${LENS_IMAGE_TAG:-edge}
     build: ../llm-chatbot
     <<: *ollama-host
     env_file:
@@ -79,7 +83,7 @@ services:
   # Same settings as code-review-backend's own compose file. Its image has its own health check
   # (GET /ready: Ruff, PMD and Ollama).
   code-review-backend:
-    image: ghcr.io/rnamrata/code-review-backend:edge
+    image: ghcr.io/rnamrata/code-review-backend:${LENS_IMAGE_TAG:-edge}
     build: ../code-review-backend
     <<: *ollama-host
     init: true
