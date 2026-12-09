@@ -1,7 +1,27 @@
 import { Component, ViewEncapsulation, computed, input } from '@angular/core';
-import { marked } from 'marked';
+import { Marked, Tokens } from 'marked';
 import { CodeBlock } from './code-block';
 import { splitFences } from './markdown';
+
+/**
+ * Answers never mean strikethrough, but text from PDFs does carry stray tildes: a "~" before
+ * a list and another one lines later crossed out everything between them. Keep them as text.
+ */
+const answerMarkdown = new Marked({
+  async: false,
+  gfm: true,
+  renderer: {
+    del(token: Tokens.Del) {
+      const tildes = /^~+/.exec(token.raw)?.[0] ?? '~';
+      return tildes + this.parser.parseInline(token.tokens) + tildes;
+    },
+  },
+});
+
+/** An answer's markdown (no code fences) as HTML. */
+export function renderAnswer(markdown: string): string {
+  return inNewTab(answerMarkdown.parse(markdown) as string);
+}
 
 /** Links in an answer (sources Lens adds, pages the model names) open beside Lens, not over it. */
 export function inNewTab(html: string): string {
@@ -85,7 +105,7 @@ export class MarkdownAnswer {
   protected readonly parts = computed(() =>
     splitFences(this.text()).map((part) => ({
       ...part,
-      html: part.kind === 'text' ? inNewTab(marked.parse(part.text, { async: false, gfm: true }) as string) : '',
+      html: part.kind === 'text' ? renderAnswer(part.text) : '',
     })),
   );
 }

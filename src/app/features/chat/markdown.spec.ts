@@ -22,3 +22,19 @@ describe('inNewTab', () => {
     );
   });
 });
+
+describe('renderAnswer', () => {
+  it('keeps stray tildes from a PDF as text instead of crossing out what is between them', async () => {
+    const { renderAnswer } = await import('./markdown-answer');
+    const html = renderAnswer('special tokens (such as ~, •End of text token•) and whitespace.~ Next **bold**');
+
+    expect(html).not.toContain('<del>');
+    expect(html).toContain('such as ~, •End of text token•) and whitespace.~ Next <strong>bold</strong>');
+  });
+
+  it('keeps double tildes too, and approximate numbers', async () => {
+    const { renderAnswer } = await import('./markdown-answer');
+    expect(renderAnswer('a ~~b~~ c, about ~30K')).toBe('<p>a ~~b~~ c, about ~30K</p>\n');
+  });
+});
+
