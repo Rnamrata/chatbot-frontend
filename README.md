@@ -21,6 +21,18 @@ code-review-backend / Node (:4000)
 
 The browser only ever calls Flask; Flask forwards reviews to the Node service.
 
+## Table of Contents
+
+- [Status](#status)
+- [Prerequisites](#prerequisites)
+- [Running everything](#running-everything)
+- [Scripts](#scripts)
+- [Testing](#testing)
+- [Continuous integration](#continuous-integration)
+- [Project structure](#project-structure)
+- [Design](#design)
+- [Known limitations](#known-limitations)
+
 ## Status
 
 | Phase | Scope | State |
