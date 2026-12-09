@@ -224,7 +224,7 @@ sudo bash deploy/install.sh --remove   # stop updating automatically (Lens keeps
 - A chat's sources: the "Answering from" chips, the + dialog (choosing, searching, uploading), a pasted link added before its question, a link that fails and is tried again, a link kept as text, files dropped on the chat, a question that waits for a file still being added (and not for one that failed), "Summarizing …" while an overview is written
 - Sources: the library (search, select, select all, start a chat with these, delete after asking, empty state), each source's overview (open it, write one, try again), file and link checks, plain explanations for failed adds
 - Code review: the start screen (unsupported files, upload, service down), the review page (summary, filter, findings, Ask Lens, partial and missing reviews), findings marked as from the AI reviewer, "Why it matters" with its source link, the code viewer, severity filter and warning banner
-- Answers: markdown and code blocks, links that open in a new tab
+- Answers: markdown and code blocks, links that open in a new tab, tildes kept as text (never strikethrough)
 - History: groups, search, filters, pin, delete, clear old chats, empty state, the full title on a shortened one
 - Layout: the drawer and skip link, the connection card, the mode switch, theme and status services
 
